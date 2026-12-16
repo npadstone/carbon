@@ -560,6 +560,10 @@ export const integrationErrors = {
       title: msg`Ramp denied the connection`,
       description: msg`The authorization was refused in Ramp. Try connecting again.`
     },
+    "missing-scope": {
+      title: msg`Your Ramp app is missing a scope`,
+      description: msg`In Ramp's developer settings, turn on every scope Carbon's Ramp setup guide lists for this app, then connect again.`
+    },
     "invalid-response": {
       title: msg`Ramp didn't return an authorization code`,
       description: msg`The response from Ramp was missing required parameters. Try connecting again.`
@@ -867,5 +871,20 @@ export function isOAuthPopupResult(data: unknown): data is OAuthPopupResult {
     message.type === OAUTH_POPUP_MESSAGE &&
     typeof message.integration === "string" &&
     typeof message.ok === "boolean"
+  );
+}
+
+/**
+ * The company's integrations as the app shell hands them to this user.
+ * `installed` is every row, read past RLS: an employee without Settings view
+ * can read none, so Email, Stripe, Jira and Linear all looked off to them and
+ * Post Invoice offered no email. `readableIds` are the rows the user may
+ * read; every other row keeps its id and active flag but not its settings.
+ */
+export function integrationsForShell<
+  T extends { id: string; metadata: unknown; secretRef?: string | null }
+>(installed: T[], readableIds: ReadonlySet<string>): T[] {
+  return installed.map((row) =>
+    readableIds.has(row.id) ? row : { ...row, metadata: {}, secretRef: null }
   );
 }

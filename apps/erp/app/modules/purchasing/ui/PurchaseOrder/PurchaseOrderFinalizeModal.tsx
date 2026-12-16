@@ -14,6 +14,7 @@ import {
   ModalFooter,
   ModalHeader,
   ModalTitle,
+  toast,
   VStack
 } from "@carbon/react";
 import { getTestId } from "@carbon/testing";
@@ -24,15 +25,12 @@ import { useParams } from "react-router";
 import AttachmentsList, {
   type ResolvedAttachmentItem
 } from "~/components/AttachmentsList";
-import {
-  EmailRecipients,
-  SelectControlled,
-  SupplierContact
-} from "~/components/Form";
+import { Recipients, SupplierContact } from "~/components/Form";
 import { useIntegrations } from "~/hooks/useIntegrations";
 import { path } from "~/utils/path";
 import { purchaseOrderFinalizeValidator } from "../../purchasing.models";
 import type { PurchaseOrder } from "../../types";
+import { useSupplierInteractionDocuments } from "../SupplierInteraction/SupplierInteractionDocuments";
 
 type PurchaseOrderFinalizeModalProps = {
   purchaseOrder?: PurchaseOrder;
@@ -81,6 +79,16 @@ const PurchaseOrderFinalizeBody = ({
   if (!orderId) throw new Error("orderId not found");
 
   const { t } = useLingui();
+  const interactionId = purchaseOrder?.supplierInteractionId;
+  const { upload, isUploading } = useSupplierInteractionDocuments({
+    id: orderId,
+    interactionId: interactionId ?? "",
+    type: "Purchase Order"
+  });
+  const onUpload = (files: File[]) => {
+    if (interactionId) void upload(files);
+    else toast.error(t`Cannot upload — supplier interaction not yet created`);
+  };
   const integrations = useIntegrations();
   const canEmail = integrations.has("email");
 
@@ -120,47 +128,35 @@ const PurchaseOrderFinalizeBody = ({
             demand.
           </p>
           {canEmail && (
-            <SelectControlled
-              label={t`Send Via`}
-              name="notification"
-              options={[
-                {
-                  label: t`None`,
-                  value: "None"
-                },
-                {
-                  label: t`Email`,
-                  value: "Email"
-                }
-              ]}
+            <Recipients.Send
+              aria-label={t`Send the purchase order`}
               value={notificationType}
-              onChange={(t) => {
-                if (t) setNotificationType(t.value);
-              }}
+              onChange={setNotificationType}
+              options={[
+                { value: "Email", label: t`Email` },
+                { value: "None", label: t`Don't send` }
+              ]}
+              hasDefaultCc={defaultCc.length > 0}
+              search={{ type: "supplier" }}
+              to={
+                <SupplierContact
+                  isOptional={false}
+                  name="supplierContact"
+                  label=""
+                  aria-label={t`To`}
+                  supplier={purchaseOrder?.supplierId ?? undefined}
+                  warnIfNoEmail={notificationType === "Email"}
+                  onMissingEmailChange={setContactMissingEmail}
+                />
+              }
             />
           )}
           {notificationType === "Email" && (
-            <>
-              <SupplierContact
-                isOptional={false}
-                name="supplierContact"
-                supplier={purchaseOrder?.supplierId ?? undefined}
-                warnIfNoEmail
-                onMissingEmailChange={setContactMissingEmail}
-              />
-              <EmailRecipients
-                name="cc"
-                label={t`CC`}
-                type="supplier"
-                helperText={t`Type an email and press Enter to add an external recipient`}
-              />
-              <AttachmentsList
-                supplierInteractionId={
-                  purchaseOrder?.supplierInteractionId ?? null
-                }
-                attachments={resolvedAttachments}
-              />
-            </>
+            <AttachmentsList
+              onUpload={onUpload}
+              isUploading={isUploading}
+              attachments={resolvedAttachments}
+            />
           )}
         </VStack>
       </ModalBody>
